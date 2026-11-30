@@ -1,5 +1,7 @@
-# Streamlit app: churn risk for one customer, using the same saved pipeline as the API.
-# Run:  pip install -e .  then  streamlit run app.py
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent / "src"))  # lets the app import the churn package without installing it
 
 import pandas as pd
 import streamlit as st

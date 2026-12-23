@@ -1,0 +1,8 @@
+{
+  "roc_auc": 0.757,
+  "pr_auc": 0.2099,
+  "brier": 0.036,
+  "churners_in_top10pct": 0.421,
+  "contacted": 1954.0,
+  "net_rupees": 552974.2
+}

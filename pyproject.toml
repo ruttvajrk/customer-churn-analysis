@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "churn"
-version = "2.0.0"
-description = "Telco customer churn: reproducible training pipeline, FastAPI service and Streamlit app"
+version = "3.0.0"
+description = "Customer churn: reproducible training pipeline, FastAPI service and Streamlit app"
 requires-python = ">=3.10"
 
 [tool.setuptools.packages.find]

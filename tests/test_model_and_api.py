@@ -15,16 +15,21 @@ pytestmark = pytest.mark.skipif(not (MODEL_DIR / "churn_pipeline.joblib").exists
                                 reason="train the model first")
 
 HIGH_RISK = {
-    "gender": "Female", "SeniorCitizen": 0, "Partner": "No", "Dependents": "No", "tenure": 2,
-    "PhoneService": "Yes", "MultipleLines": "No", "InternetService": "Fiber optic",
-    "OnlineSecurity": "No", "OnlineBackup": "No", "DeviceProtection": "No", "TechSupport": "No",
-    "StreamingTV": "Yes", "StreamingMovies": "Yes", "Contract": "Month-to-month",
-    "PaperlessBilling": "Yes", "PaymentMethod": "Electronic check",
-    "MonthlyCharges": 95.0, "TotalCharges": 190.0,
+    "city": "pune", "connection_type": "fiber", "router_type": "single_band",
+    "acquisition_channel": "field_sales", "last_pay_method": "cash", "tenure_months": 6,
+    "plan_speed_mbps": 100, "plan_months": 1, "price": 799, "discount": 0, "price_per_month": 799,
+    "gb_1m": 40, "gb_3m": 120, "gb_trend": 0.33, "active_days_1m": 12, "active_days_trend": 0.5,
+    "speed_ratio_3m": 0.45, "speed_missing_3m": 0, "restarts_3m": 12, "devices_max_3m": 5,
+    "tickets_30d": 2, "tickets_90d": 4, "reopened_90d": 2, "open_tickets": 1,
+    "service_tickets_90d": 4, "avg_fix_hours_90d": 90, "outage_hrs_30d": 25, "outage_hrs_60d": 45,
+    "outage_count_60d": 12, "avg_days_late": 12, "max_days_late": 25,
 }
-LOW_RISK = {**HIGH_RISK, "tenure": 70, "Contract": "Two year", "InternetService": "DSL",
-            "OnlineSecurity": "Yes", "TechSupport": "Yes", "PaymentMethod": "Credit card (automatic)",
-            "PaperlessBilling": "No", "MonthlyCharges": 60.0, "TotalCharges": 4200.0}
+LOW_RISK = {**HIGH_RISK, "router_type": "wifi6", "tenure_months": 48, "plan_months": 12,
+            "price": 9588, "gb_1m": 200, "gb_3m": 195, "gb_trend": 1.02, "active_days_1m": 30,
+            "active_days_trend": 1.0, "speed_ratio_3m": 0.92, "restarts_3m": 1, "tickets_30d": 0,
+            "tickets_90d": 0, "reopened_90d": 0, "open_tickets": 0, "service_tickets_90d": 0,
+            "avg_fix_hours_90d": None, "outage_hrs_30d": 0, "outage_hrs_60d": 1,
+            "outage_count_60d": 1, "avg_days_late": 0, "max_days_late": 0}
 
 
 @pytest.fixture(scope="module")
@@ -38,10 +43,9 @@ def client(tmp_path_factory):
 
 def test_model_card_is_complete():
     card = json.loads((MODEL_DIR / "model_card.json").read_text())
-    for key in ("data_sha256", "chosen_model", "decision_threshold", "test", "reference_stats"):
+    for key in ("train_sha256", "chosen_model", "assumptions", "test", "reference_stats"):
         assert key in card
-    assert 0 < card["decision_threshold"] < 1
-    assert card["test"]["roc_auc"] > 0.80          # guard against a broken retrain
+    assert card["test"]["roc_auc"] > 0.70          # guard against a broken retrain
 
 
 def test_health(client):
@@ -57,9 +61,9 @@ def test_risk_ordering_makes_sense(client):
 
 
 def test_bad_input_returns_422(client):
-    assert client.post("/predict", json={**HIGH_RISK, "Contract": "Three year"}).status_code == 422
-    assert client.post("/predict", json={**HIGH_RISK, "tenure": -1}).status_code == 422
-    missing = {k: v for k, v in HIGH_RISK.items() if k != "tenure"}
+    assert client.post("/predict", json={**HIGH_RISK, "router_type": "modem"}).status_code == 422
+    assert client.post("/predict", json={**HIGH_RISK, "tenure_months": -1}).status_code == 422
+    missing = {k: v for k, v in HIGH_RISK.items() if k != "tenure_months"}
     assert client.post("/predict", json=missing).status_code == 422
 
 
@@ -68,14 +72,14 @@ def test_batch_and_stats(client):
     assert r.status_code == 200 and len(r.json()) == 40
     s = client.get("/stats").json()
     assert s["predictions"] >= 40
-    assert "tenure" in s["numeric_drift"]
+    assert "tenure_months" in s["numeric_drift"]
 
 
 def test_drift_alert_fires_on_shifted_inputs(client):
-    shifted = {**LOW_RISK, "tenure": 72, "TotalCharges": 8000.0}
+    shifted = {**LOW_RISK, "tenure_months": 90}
     client.post("/predict/batch", json={"customers": [shifted] * 500})
     drift = client.get("/stats").json()["numeric_drift"]
-    assert drift["tenure"]["alert"] is True
+    assert drift["tenure_months"]["alert"] is True
 
 
 def test_batch_limit(client):

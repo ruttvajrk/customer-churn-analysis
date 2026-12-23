@@ -1,96 +1,55 @@
-"""Load, clean and validate the IBM Telco churn data.
-
-Every step here was done by hand in the notebook. Moving it into one function
-means training, the API and the tests all use exactly the same cleaning.
-"""
-
-from __future__ import annotations
-
-import hashlib
+"""Column lists, loading and validation for the broadband feature tables (simulated data)."""
 from pathlib import Path
-
 import pandas as pd
 
-TARGET = "Churn"
-ID_COL = "customerID"
+TARGET, ID_COL, DATE_COL = "churn", "customer_id", "snapshot_date"
 
-NUMERIC_COLS = ["tenure", "MonthlyCharges", "TotalCharges"]
-BINARY_INT_COLS = ["SeniorCitizen"]
-CATEGORICAL_COLS = [
-    "gender", "Partner", "Dependents", "PhoneService", "MultipleLines",
-    "InternetService", "OnlineSecurity", "OnlineBackup", "DeviceProtection",
-    "TechSupport", "StreamingTV", "StreamingMovies", "Contract",
-    "PaperlessBilling", "PaymentMethod",
-]
-FEATURES = NUMERIC_COLS + BINARY_INT_COLS + CATEGORICAL_COLS
-
-# Allowed values, taken from the dataset. The API uses the same lists to reject bad input.
 CATEGORY_VALUES = {
-    "gender": ["Female", "Male"],
-    "Partner": ["No", "Yes"],
-    "Dependents": ["No", "Yes"],
-    "PhoneService": ["No", "Yes"],
-    "MultipleLines": ["No", "No phone service", "Yes"],
-    "InternetService": ["DSL", "Fiber optic", "No"],
-    "OnlineSecurity": ["No", "No internet service", "Yes"],
-    "OnlineBackup": ["No", "No internet service", "Yes"],
-    "DeviceProtection": ["No", "No internet service", "Yes"],
-    "TechSupport": ["No", "No internet service", "Yes"],
-    "StreamingTV": ["No", "No internet service", "Yes"],
-    "StreamingMovies": ["No", "No internet service", "Yes"],
-    "Contract": ["Month-to-month", "One year", "Two year"],
-    "PaperlessBilling": ["No", "Yes"],
-    "PaymentMethod": [
-        "Bank transfer (automatic)", "Credit card (automatic)",
-        "Electronic check", "Mailed check",
-    ],
+    "city": ["bengaluru", "bhubaneswar", "chennai", "hyderabad", "kolkata", "pune"],
+    "connection_type": ["cable", "fiber"],
+    "router_type": ["dual_band", "single_band", "wifi6"],
+    "acquisition_channel": ["field_sales", "online", "partner", "referral"],
+    "last_pay_method": ["card", "cash", "netbanking", "unknown", "upi"],
 }
-
-
-def file_sha256(path: str | Path) -> str:
-    """Hash of the raw data file, stored with the model so every model can be traced to its data."""
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+CATEGORICAL_COLS = list(CATEGORY_VALUES)
+NUMERIC_COLS = [
+    "tenure_months", "plan_speed_mbps", "plan_months", "price", "discount", "price_per_month",
+    "gb_1m", "gb_3m", "gb_trend", "active_days_1m", "active_days_trend", "speed_ratio_3m",
+    "speed_missing_3m", "restarts_3m", "devices_max_3m", "tickets_30d", "tickets_90d",
+    "reopened_90d", "open_tickets", "service_tickets_90d", "avg_fix_hours_90d",
+    "outage_hrs_30d", "outage_hrs_60d", "outage_count_60d", "avg_days_late", "max_days_late",
+]
+# Blank is meaningful for these (no tickets, no past payment, speed never measured)
+OPTIONAL_COLS = ["gb_trend", "active_days_trend", "speed_ratio_3m", "avg_fix_hours_90d",
+                 "avg_days_late", "max_days_late"]
+FEATURES = NUMERIC_COLS + CATEGORICAL_COLS
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Apply the same cleaning as the original notebook.
-
-    - TotalCharges is text with 11 blanks; all 11 are customers with tenure 0, so blank = 0.
-    - Churn Yes/No -> 1/0 (only if the column is present, so the API can reuse this).
-    """
     df = df.copy()
-    df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce").fillna(0.0)
-    if TARGET in df.columns and not pd.api.types.is_numeric_dtype(df[TARGET]):
-        df[TARGET] = df[TARGET].map({"Yes": 1, "No": 0})
+    df["last_pay_method"] = df["last_pay_method"].fillna("unknown")
+    df[NUMERIC_COLS] = df[NUMERIC_COLS].apply(pd.to_numeric).astype(float)
     return df
 
 
 def validate(df: pd.DataFrame, require_target: bool = True) -> None:
-    """Fail loudly if the data does not look like the data the model was built for."""
     missing = [c for c in FEATURES if c not in df.columns]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
-    if require_target:
-        if TARGET not in df.columns:
-            raise ValueError("Missing target column 'Churn'")
-        bad = set(df[TARGET].dropna().unique()) - {0, 1}
-        if bad or df[TARGET].isna().any():
-            raise ValueError(f"Target must be 0/1, found {bad or 'NaN'}")
     for col, allowed in CATEGORY_VALUES.items():
         unknown = set(df[col].unique()) - set(allowed)
         if unknown:
-            raise ValueError(f"Unexpected values in {col}: {sorted(unknown)}")
+            raise ValueError(f"Unexpected values in {col}: {sorted(map(str, unknown))}")
+    required = [c for c in NUMERIC_COLS if c not in OPTIONAL_COLS]
+    if df[required].isna().any().any():
+        raise ValueError("Missing values in required numeric columns")
     if (df[NUMERIC_COLS] < 0).any().any():
         raise ValueError("Negative values in numeric columns")
-    if df[NUMERIC_COLS].isna().any().any():
-        raise ValueError("Missing values in numeric columns after cleaning")
+    if require_target and (TARGET not in df.columns or not df[TARGET].isin([0, 1]).all()):
+        raise ValueError("Target 'churn' must be present and 0/1")
 
 
 def load(path: str | Path) -> pd.DataFrame:
-    df = clean(pd.read_csv(path))
+    df = clean(pd.read_csv(path).dropna(subset=[TARGET]))
     validate(df)
     return df

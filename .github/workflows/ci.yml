@@ -18,7 +18,11 @@ jobs:
         run: |
           pip install -r requirements-dev.txt
           pip install -e .
-      - name: Unit tests (data checks)
+      - name: Generate data and build features
+        run: |
+          python synthetic/generate.py
+          python -m churn.build_features --data data
+      - name: Unit tests (data and leakage checks)
         run: pytest -q tests/test_data.py
       - name: Quick retrain into a temp folder (smoke test of the whole pipeline)
         run: python -m churn.train --quick --out /tmp/ci_run --mlflow-uri sqlite:////tmp/ci_run/mlflow.db

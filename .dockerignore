@@ -3,11 +3,10 @@
 __pycache__
 *.ipynb
 .ipynb_checkpoints
-Telco-Customer-Churn.csv
+data
 mlflow.db
 mlruns
 mlartifacts
 logs
 reports
-Docs
 tests

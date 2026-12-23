@@ -1,5 +1,5 @@
 """Build train / validation / test tables from the raw broadband files.
-Run from the repo root:  python src/churn/build_features.py --data data"""
+Run from the repo root:  python -m churn.build_features --data data"""
 import argparse
 from pathlib import Path
 import duckdb

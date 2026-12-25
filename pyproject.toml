@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "churn"
 version = "3.0.0"
 description = "Customer churn: reproducible training pipeline, FastAPI service and Streamlit app"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 
 [tool.setuptools.packages.find]
 where = ["src"]
